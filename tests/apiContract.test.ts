@@ -286,58 +286,49 @@ describe("get_credits: retention replaces the retired storage quota", () => {
     expect(json.library.note).toBeUndefined();
   });
 
-  test("reports retention and no storage limit", async () => {
-    stubApi(LIVE_SHAPE);
-    const { text, json } = await callTool(registerCredits, "get_credits");
-
-    expect(json.retention.mode).toBe("rolling");
-    expect(json.retention.retentionDays).toBe(30);
-    expect(json.retention.policyDate).toBe("2026-07-31T00:00:00.000Z");
-    expect(json.retention.summary).toContain("30 days after they are created");
-
-    // The retired quota must not reappear in any form — "unlimited" storage is
-    // the claim that hides a 30-day deletion window.
-    expect(json).not.toHaveProperty("storage");
-    expect(text).not.toContain("storageLimit");
-    expect(text).not.toContain("unlimited");
-  });
-
-  test("describes a lapsing subscription with its deletion date", async () => {
-    const deletesAfter = Date.UTC(2026, 8, 1);
-    stubApi({
-      ...LIVE_SHAPE,
-      subscriptionStatus: "canceled",
-      retention: {
-        mode: "lapsing",
-        deletesAfter,
-        retentionDays: 30,
-        policyDate: Date.UTC(2026, 6, 31),
-      },
-    });
-    const { json } = await callTool(registerCredits, "get_credits");
-
-    expect(json.retention.mode).toBe("lapsing");
-    expect(json.retention.deletesAfter).toBe("2026-09-01T00:00:00.000Z");
-    expect(json.retention.summary).toContain("2026-09-01T00:00:00.000Z");
-  });
-
-  test("an active subscription is described as losing nothing", async () => {
-    stubApi({
-      ...LIVE_SHAPE,
-      subscriptionStatus: "active",
-      tier: "creator",
-      retention: {
+  for (const [tier, subscriptionStatus] of [
+    ["free", null], ["creator", "active"], ["creator", "canceled"],
+  ] as const) {
+    test(`current metadata: ${tier}/${subscriptionStatus}`, async () => {
+      const calls = stubApi({ ...LIVE_SHAPE, tier, subscriptionStatus, retention: {
+        mode: "unlimited", deletesAfter: null, retentionDays: null, policyDate: null,
+      } });
+      const { text, json } = await callTool(registerCredits, "get_credits");
+      expect(json.retention).toEqual({
         mode: "unlimited",
-        deletesAfter: null,
-        retentionDays: 30,
-        policyDate: Date.UTC(2026, 6, 31),
-      },
+        summary: "Saved transcriptions are kept until you delete them or close your account, on every plan.",
+        retentionDays: null, deletesAfter: null, policyDate: null,
+      });
+      expect(json.subscriptionStatus).toBe(subscriptionStatus);
+      expect(json.credits).toBe(12);
+      expect(json).not.toHaveProperty("storage");
+      expect(text).not.toContain("storageLimit");
+      expect(calls.map(c => new URL(c.url).pathname)).toEqual(["/v1/credits"]);
     });
-    const { json } = await callTool(registerCredits, "get_credits");
+  }
 
-    expect(json.retention.mode).toBe("unlimited");
-    expect(json.retention.summary).toContain("nothing is deleted automatically");
+  for (const mode of ["rolling", "lapsing"] as const) {
+    test(`retired ${mode} metadata never implies deletion during rollout`, async () => {
+      stubApi({ ...LIVE_SHAPE, retention: {
+        ...LIVE_SHAPE.retention, mode, deletesAfter: Date.UTC(2026, 8, 1),
+      } });
+      const { json } = await callTool(registerCredits, "get_credits");
+      expect(json.retention.mode).toBeNull();
+      expect(json.retention.summary).toContain("retired retention metadata");
+      expect(json.retention.summary).toContain("on every plan");
+      expect(json.retention.deletesAfter).toBeNull();
+      expect(json.retention.policyDate).toBeNull();
+      expect(json.retention.retentionDays).toBeNull();
+    });
+  }
+
+  test("missing metadata does not manufacture a verified mode", async () => {
+    stubApi({ ...LIVE_SHAPE, retention: null });
+    const { json } = await callTool(registerCredits, "get_credits");
+    expect(json.retention.mode).toBeNull();
+    expect(json.retention.summary).toContain("not returned");
   });
+
 });
 
 // ---------------------------------------------------------------------------

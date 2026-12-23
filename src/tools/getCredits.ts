@@ -11,37 +11,24 @@ const tierNames: Record<string, string> = {
   enterprise: "Enterprise ($59.99/mo)",
 };
 
-function iso(epochMs: number): string {
-  return new Date(epochMs).toISOString();
-}
-
 /**
- * Say what retention actually means for this account, in words.
- *
- * Every sentence is built from the values the API returned — the rule lives in
- * convex/retention.ts and is deliberately not restated here, because a mirrored
- * copy of a deletion policy that drifts tells users their data is safe when it
- * is not.
+ * The 30-day retention policy was retracted before enforcement. Do not
+ * surface its stale deletion timestamps while the backend rollout catches up.
+ * Unknown or missing metadata must not be represented as a verified mode.
  */
-function describeRetention(r: Retention): string {
-  const floor = iso(r.policyDate);
-  switch (r.mode) {
-    case "unlimited":
-      return "Subscription active — nothing is deleted automatically.";
-    case "lapsing":
-      return (
-        "Subscription has ended. Transcriptions created on or after " +
-        `${floor} are deleted` +
-        (r.deletesAfter ? ` on ${iso(r.deletesAfter)}` : "") +
-        `. Anything created before ${floor} is kept.`
-      );
-    case "rolling":
-      return (
-        `Transcriptions created on or after ${floor} are deleted ` +
-        `${r.retentionDays} days after they are created. Anything created ` +
-        `before ${floor} is kept.`
-      );
-  }
+function summarizeRetention(r: Retention | null | undefined) {
+  const current = r?.mode === "unlimited";
+  const retired = r?.mode === "rolling" || r?.mode === "lapsing";
+  const policy = "Saved transcriptions are kept until you delete them or close your account, on every plan.";
+  return {
+    mode: current ? "unlimited" : null,
+    summary: current ? policy : retired
+      ? "The API returned retired retention metadata. " + policy
+      : "Retention information was not returned by the API.",
+    retentionDays: null,
+    deletesAfter: null,
+    policyDate: null,
+  };
 }
 
 export function buildCreditsPayload(result: Credits) {
@@ -66,17 +53,8 @@ export function buildCreditsPayload(result: Credits) {
           }
         : {}),
     },
-    // There is no storage quota. Per-tier count caps were retired on 2026-07-31;
-    // what bounds a library now is time, so retention is reported in its place.
-    retention: {
-      mode: retention?.mode ?? null,
-      summary: retention
-        ? describeRetention(retention)
-        : "Retention information was not returned by the API.",
-      retentionDays: retention?.retentionDays ?? null,
-      deletesAfter: retention?.deletesAfter ? iso(retention.deletesAfter) : null,
-      policyDate: retention ? iso(retention.policyDate) : null,
-    },
+    // Keep the published response keys, but do not echo withdrawn expiry dates.
+    retention: summarizeRetention(retention),
     purchaseCreditsUrl: "https://reelscribe.app/pricing",
   };
 }
@@ -86,8 +64,8 @@ export function register(server: McpServer, api: ApiClient = defaultApi, showPur
     "get_credits",
     "Check your ReelScribe credit balance, subscription tier, how many completed " +
       "transcriptions are stored, and how long they are kept. Each transcription " +
-      "costs 1 credit. There is no storage quota — a library is bounded by time " +
-      "(see `retention`), not by a count limit. `library.completedTranscriptions` " +
+      "costs 1 credit. There is no storage quota or routine transcript expiry. " +
+      "See `retention` for details. `library.completedTranscriptions` " +
       "is a bounded count: when `library.isCapped` is true the real number is " +
       "higher than the returned count.",
     {},

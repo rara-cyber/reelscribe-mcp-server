@@ -48,6 +48,32 @@ test("concurrent users keep their own credentials and hosted tools expose no ups
   expect(tokens.sort()).toEqual(["Bearer alice", "Bearer alice", "Bearer bob", "Bearer bob"]);
 });
 
+test("hosted OAuth credit reads preserve plan status without expiry dates", async () => {
+  for (const [tier, subscriptionStatus] of [
+    ["free", null], ["creator", "active"], ["creator", "canceled"],
+  ] as const) {
+    const paths: string[] = [];
+    globalThis.fetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(url)).pathname;
+      paths.push(path);
+      expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer oat_fixture");
+      return Response.json(path.endsWith("/auth") ? { authenticated: true } : {
+        credits: 12, tier, subscriptionStatus, storageUsed: 5, storageUsedCapped: false,
+        retention: { mode: "unlimited", deletesAfter: null, retentionDays: null, policyDate: null },
+      });
+    }) as typeof fetch;
+    const response = await worker.fetch(request("tools/call", { name: "get_credits", arguments: {} }, "oat_fixture"), env);
+    const result = await response.json() as any;
+    const payload = JSON.parse(result.result.content[0].text);
+    expect(payload).toMatchObject({ credits: 12, tier, subscriptionStatus, retention: {
+      mode: "unlimited", deletesAfter: null, retentionDays: null, policyDate: null,
+    } });
+    expect(payload.retention.summary).toContain("on every plan");
+    expect(payload).not.toHaveProperty("purchaseCreditsUrl");
+    expect(paths).toEqual(["/v1/auth", "/v1/credits"]);
+  }
+});
+
 test("untrusted browser origins and a misrouted auth response fail closed", async () => {
   const crossOrigin = request("tools/list", {}, "alice");
   crossOrigin.headers.set("Origin", "https://evil.example");

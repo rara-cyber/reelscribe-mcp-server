@@ -88,23 +88,17 @@ export interface TranscriptionList {
   hasMore?: boolean;
 }
 
-/** How long this account's transcriptions are kept. */
-export type RetentionMode =
-  /** Subscription active — nothing is auto-deleted. */
-  | "unlimited"
-  /** Never subscribed — each transcription expires `retentionDays` after creation. */
-  | "rolling"
-  /** Subscription ended — the whole library goes at `deletesAfter`. */
-  | "lapsing";
+/** Wire values include retired modes for compatibility with older API deployments. */
+export type RetentionMode = "unlimited" | "rolling" | "lapsing";
 
 export interface Retention {
   mode: RetentionMode;
-  /** Epoch ms the library is deleted. `lapsing` only; null otherwise. */
+  /** Legacy deletion date, null under the current policy. */
   deletesAfter: number | null;
-  /** Rolling-window length in days. */
-  retentionDays: number;
-  /** Epoch ms grandfather floor — nothing created before this is auto-deleted. */
-  policyDate: number;
+  /** Legacy rolling-window length, null under the current policy. */
+  retentionDays: number | null;
+  /** Legacy policy floor, null under the current policy. */
+  policyDate: number | null;
 }
 
 export interface Credits {
@@ -118,11 +112,10 @@ export interface Credits {
   storageUsed: number;
   /** True when the real number of completed transcriptions exceeds `storageUsed`. */
   storageUsedCapped: boolean;
-  retention: Retention;
+  retention: Retention | null;
   // `storageLimit` is still on the wire but is deliberately not read here. Per-tier
   // count caps were retired on 2026-07-31 and the API now hardcodes -1 ("no limit")
-  // for every tier; storage is bounded by time instead. `retention` is the real
-  // constraint, so reporting a limit at all would only mislead.
+  // for every tier. Saved transcripts have no routine expiry.
 }
 
 function getApiKey(): string {
