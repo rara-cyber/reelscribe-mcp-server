@@ -164,11 +164,10 @@ Transcripts in list results are 500-character previews with the full length in
 
 ### Storage and retention
 
-There is no storage quota. Per-tier count limits were retired on 2026-07-31 —
-a library is bounded by time instead, and `get_credits` reports the retention
-that applies to the account (`unlimited` while subscribed, a rolling window
-otherwise). Transcriptions created before the policy date are never
-auto-deleted.
+There is no storage quota or routine expiry. Saved transcriptions are kept
+until you delete them or close your account, on every plan. `get_credits`
+reports the current retention mode when available and suppresses outdated
+rolling-window or subscription-lapse metadata. Legacy date fields are null.
 
 ## Supported Platforms
 
@@ -236,7 +235,7 @@ Breaking:
   full text.
 - `get_credits` no longer reports `storage.limit`. Per-tier storage caps were
   retired; the API now returns `-1` ("no limit") for every tier, which rendered
-  as "unlimited" and hid a real 30-day retention window. Replaced by
+  as "unlimited". The proposed 30-day retention policy was later retracted. Replaced by
   `library.completedTranscriptions` / `library.isCapped` and a `retention`
   block.
 
