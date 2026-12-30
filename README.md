@@ -1,60 +1,30 @@
 # ReelScribe MCP Server
 
-An [MCP (Model Context Protocol)](https://modelcontextprotocol.io) server that connects AI assistants to [ReelScribe](https://reelscribe.app) — transcribe Instagram Reels, TikTok videos, and YouTube videos directly from Claude, Cursor, Windsurf, and other MCP-compatible clients.
+Connect [ReelScribe](https://reelscribe.app/mcp) to Claude, ChatGPT, Cursor or another MCP client. Transcribe a video from its URL, find a saved transcript or check your remaining credits.
 
-## Setup
+## Hosted connector
 
-### Hosted connector (Cloudflare Workers)
+1. Add `https://reelscribe.app/api/mcp` as a remote MCP server in your client.
+2. Sign in to ReelScribe and review the requested permissions.
+3. Try the following prompt with a supported video you have permission to transcribe.
 
-The endpoint is `https://reelscribe.app/api/mcp`. Add it as a remote
-connector in Claude or as an MCP connection in ChatGPT developer mode, then
-sign in to your ReelScribe account and approve access. Directory publication is
-a separate review process.
+> Transcribe the video at https://www.youtube.com/watch?v=vXUPEow4Itw and summarize the main points. Reuse my existing transcript if available.
 
-Hosted transcription returns a `requestId` immediately. Use `get_transcription`
-with that ID to retrieve the transcript after processing; submitting a duplicate
-returns the existing transcript. Account administration is available on the website.
+The hosted `transcribe_video` tool returns a `requestId` for a new job. Each new video costs one credit. If the transcript already exists, the tool can return it immediately.
 
-#### Deploying
+For a pending job, ask your assistant to call `get_transcription` with the returned ID. For example, replace `example-request-id` in these arguments with the value from your first call.
 
-1. Deploy the accompanying ReelScribe API OAuth change, including the Convex
-   `includeRetention` response on `/admin/get-user-by-clerk-id`.
-2. In the production Clerk instance, create and advertise the custom scope
-   `reelscribe:mcp`, with consent text explaining permission to read transcripts
-   and credit balance, and submit transcriptions that spend credits. Enable
-   CIMD client onboarding, require S256 PKCE, and set the default scopes to
-   `reelscribe:mcp`. For expanded workflows register an optional separate
-   `reelscribe:manage` scope, retained under its existing name for compatibility.
-   Its consent text must explain only batch/channel submissions that spend credits.
-   Default scopes are `reelscribe:mcp reelscribe:manage`; a single-video client may
-   request only `reelscribe:mcp`. Existing connections must explicitly approve the
-   extra transcription permission on reconnect. Keep opaque access tokens enabled. Allow the intended
-   clients to request the custom scope; enable DCR only for clients needing it.
-3. Authenticate Wrangler with permission to deploy Workers in the SIÁN account.
-   If Wrangler lists multiple accounts, set `CLOUDFLARE_ACCOUNT_ID` to that account.
-4. Run `bun run typecheck`, `bun test`, `bun run worker:build`, then
-   `bun run worker:deploy`.
-5. Verify `/health`, the public OAuth metadata, an unauthenticated `/mcp` 401
-   challenge, and the complete sign-in and transcription flow in both clients.
+```json
+{ "requestId": "example-request-id" }
+```
 
-The branded URL is forwarded by the ReelScribe website to the existing Cloudflare
-Worker with `branded=1`, which selects matching OAuth resource metadata.
-The original `https://reelscribe-mcp.sian-agency.workers.dev/mcp` endpoint and its
-OAuth discovery remain available for existing connections. The domain is managed
-outside Cloudflare, so a direct Worker custom subdomain would require DNS changes.
+If the status is still `processing`, check the same job again later. The completed result contains the transcript text.
 
-The Worker holds no shared user API key or Clerk secret. It forwards each
-caller's token to ReelScribe's API, which verifies it with Clerk and resolves
-only that token's user. The base OAuth scope permits transcript, credit and job reads and single-video
-submission. Batch/channel submissions require separately granted `reelscribe:manage`
-consent. Despite its legacy name, this scope grants only transcription submission.
-Even existing management grants cannot access downloads, deletion, analytics or settings.
+## Local server
 
-Local stdio setup remains available below.
+### 1. Get an API key
 
-### 1. Get an API Key
-
-Sign up at [reelscribe.app](https://reelscribe.app/sign-up) (25 free credits) and generate an API key from your [API settings](https://reelscribe.app/api).
+Create a key on the [ReelScribe API page](https://reelscribe.app/api). Replace the placeholder in the configuration for your client. Keep the configuration with your real key out of version control.
 
 ### 2. Configure Your MCP Client
 
@@ -76,7 +46,7 @@ Add to your MCP client configuration:
 }
 ```
 
-**Claude Code** (`~/.claude.json` or project `.mcp.json`):
+**Claude Code** (personal configuration in `~/.claude.json`)
 
 ```json
 {
@@ -118,7 +88,6 @@ Add to your MCP client configuration:
 | `search_transcriptions` | Find transcriptions by the original video URL, within a bounded recent window. |
 | `get_credits` | Check credit balance, subscription tier, stored transcription count, and retention. |
 | `validate_url` | Check if a URL is supported without submitting. |
-
 | `transcribe_bulk` | Submit a URL list (including URLs read from CSV); tier limits and 1 credit per new video apply. |
 | `transcribe_instagram_channel` | Paid Instagram channel scraping, 1–50 reels and optional date filter. Can continue a channel with older reels or new posts. |
 | `list_jobs` | Read progress and page through owned batch/channel jobs. |
@@ -193,12 +162,7 @@ auto-deleted.
 
 ## Pricing
 
-- **Free**: 25 credits on signup
-- **Creator**: $9.99/mo — 1,000 credits
-- **Agency**: $24.99/mo — 3,000 credits
-- **Enterprise**: $59.99/mo — 10,000 credits
-
-Each transcription costs 1 credit. [View pricing](https://reelscribe.app/pricing)
+New transcriptions use one credit per video. [See current plans and credit allowances](https://reelscribe.app/pricing).
 
 ## Changelog
 
@@ -248,6 +212,40 @@ Added:
   request was made.
 - `search_transcriptions` reports `matchesReturned` and states that its window is
   bounded, so `found: false` is no longer readable as "never transcribed".
+
+## Deploying
+
+1. Deploy the accompanying ReelScribe API OAuth change, including the Convex
+   `includeRetention` response on `/admin/get-user-by-clerk-id`.
+2. In the production Clerk instance, create and advertise the custom scope
+   `reelscribe:mcp`, with consent text explaining permission to read transcripts
+   and credit balance, and submit transcriptions that spend credits. Enable
+   CIMD client onboarding, require S256 PKCE and include `reelscribe:mcp` in the default scopes. For expanded workflows register an optional separate
+   `reelscribe:manage` scope, retained under its existing name for compatibility.
+   Its consent text must explain only batch/channel submissions that spend credits.
+   Default scopes are `reelscribe:mcp reelscribe:manage`; a single-video client may
+   request only `reelscribe:mcp`. Existing connections must explicitly approve the
+   extra transcription permission on reconnect. Keep opaque access tokens enabled. Allow the intended
+   clients to request the custom scope; enable DCR only for clients needing it.
+3. Authenticate Wrangler with permission to deploy Workers in the SIÁN account.
+   If Wrangler lists multiple accounts, set `CLOUDFLARE_ACCOUNT_ID` to that account.
+4. Run `bun run typecheck`, `bun test`, `bun run worker:build`, then
+   `bun run worker:deploy`.
+5. Verify `/health`, the public OAuth metadata, an unauthenticated `/mcp` 401
+   challenge, and the complete sign-in and transcription flow in both clients.
+
+The branded URL is forwarded by the ReelScribe website to the existing Cloudflare
+Worker with `branded=1`, which selects matching OAuth resource metadata.
+The original `https://reelscribe-mcp.sian-agency.workers.dev/mcp` endpoint and its
+OAuth discovery remain available for existing connections. The domain is managed
+outside Cloudflare, so a direct Worker custom subdomain would require DNS changes.
+
+The Worker holds no shared user API key or Clerk secret. It forwards each
+caller's token to ReelScribe's API, which verifies it with Clerk and resolves
+only that token's user. The base OAuth scope permits transcript, credit and job reads and single-video
+submission. Batch/channel submissions require separately granted `reelscribe:manage`
+consent. Despite its legacy name, this scope grants only transcription submission.
+Even existing management grants cannot access downloads, deletion, analytics or settings.
 
 ## Links
 
