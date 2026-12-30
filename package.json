@@ -33,7 +33,15 @@
     "facebook",
     "ai-tools"
   ],
-  "author": "ReelScribe",
+  "author": "SIÁN Agency (https://sian-agency.online/)",
+  "homepage": "https://reelscribe.app/mcp",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rara-cyber/reelscribe-mcp-server.git"
+  },
+  "bugs": {
+    "url": "https://github.com/rara-cyber/reelscribe-mcp-server/issues"
+  },
   "license": "MIT",
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.1",

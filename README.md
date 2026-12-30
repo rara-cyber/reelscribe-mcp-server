@@ -2,6 +2,8 @@
 
 Connect [ReelScribe](https://reelscribe.app/mcp) to Claude, ChatGPT, Cursor or another MCP client. Transcribe a video from its URL, find a saved transcript or check your remaining credits.
 
+Maintained by [SIÁN Agency](https://sian-agency.online/).
+
 ## Hosted connector
 
 1. Add `https://reelscribe.app/api/mcp` as a remote MCP server in your client.
@@ -251,6 +253,8 @@ Even existing management grants cannot access downloads, deletion, analytics or 
 
 - [ReelScribe](https://reelscribe.app)
 - [API Documentation](https://reelscribe.app/api)
+- [Report a server bug](https://github.com/rara-cyber/reelscribe-mcp-server/issues)
+- [Contact ReelScribe support](https://reelscribe.app/contact)
 - [MCP Protocol](https://modelcontextprotocol.io)
 
 ## License
